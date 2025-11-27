@@ -4,7 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>El Mercat Matemàtic</title>
+    
+    <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Fonts -->
     <style>
       @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@300;400;600&family=Patrick+Hand&display=swap');
       
@@ -17,10 +28,33 @@
         font-family: 'Patrick Hand', cursive;
       }
       
-      .chalkboard {
-        background-color: #334155;
-        background-image: radial-gradient(#475569 2px, transparent 2px);
-        background-size: 30px 30px;
+      .animate-fade-in-up {
+        animation: fadeInUp 0.5s ease-out;
+      }
+      
+      .animate-pop-in {
+        animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      }
+      
+      .animate-shake {
+        animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+      }
+
+      @keyframes fadeInUp {
+        from { opacity: 0; transform: translateY(20px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+
+      @keyframes popIn {
+        from { opacity: 0; transform: scale(0.8); }
+        to { opacity: 1; transform: scale(1); }
+      }
+      
+      @keyframes shake {
+        10%, 90% { transform: translate3d(-1px, 0, 0); }
+        20%, 80% { transform: translate3d(2px, 0, 0); }
+        30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+        40%, 60% { transform: translate3d(4px, 0, 0); }
       }
     </style>
   <script type="importmap">
@@ -35,5 +69,589 @@
 </head>
   <body>
     <div id="root"></div>
+
+    <script type="text/babel">
+      const { useState, useEffect, useRef } = React;
+
+      // --- TYPES & CONSTANTS ---
+
+      const GameState = {
+        MENU: 'MENU',
+        SPEED_CHALLENGE: 'SPEED_CHALLENGE',
+        MARKET_PROBLEMS: 'MARKET_PROBLEMS',
+        MYSTERY_GRID: 'MYSTERY_GRID',
+        RESULTS: 'RESULTS'
+      };
+
+      const MARKET_PROBLEMS = [
+        {
+          id: 1,
+          text: "La Maria ha portat 12 caixes de pomes al mercat. Si cada caixa pesa 15 kg, quants quilos de pomes porta en total?",
+          imageEmoji: "🍎",
+          options: [150, 180, 165, 200],
+          correctAnswer: 180,
+          explanation: "Multipliquem 12 x 15. Pots fer 10 x 15 = 150 i 2 x 15 = 30. Total: 180.",
+          unit: "kg"
+        },
+        {
+          id: 2,
+          text: "En Joan ven ous ecològics a 4€ la dotzena. Si avui ha guanyat 120€, quantes dotzenes ha venut?",
+          imageEmoji: "🥚",
+          options: [25, 35, 30, 40],
+          correctAnswer: 30,
+          explanation: "Dividim 120 entre 4. 12 entre 4 són 3, així que 120 entre 4 són 30.",
+          unit: "dotzenes"
+        },
+        {
+          id: 3,
+          text: "Una cooperativa vol repartir 450 litres d'oli en garrafes de 5 litres. Quantes garrafes necessitaran?",
+          imageEmoji: "🫒",
+          options: [80, 85, 90, 95],
+          correctAnswer: 90,
+          explanation: "Dividim 450 entre 5. Sabem que 45 entre 5 és 9, per tant, 450 entre 5 és 90.",
+          unit: "garrafes"
+        },
+        {
+          id: 4,
+          text: "El preu de la farina és de 0,80€ el quilo. Quant costaran 25 quilos per fer pa?",
+          imageEmoji: "🥖",
+          options: [20, 25, 18, 22],
+          correctAnswer: 20,
+          explanation: "Multipliquem 25 x 0,80. És el mateix que fer 25 x 8 i dividir per 10. 200 / 10 = 20.",
+          unit: "€"
+        },
+        {
+          id: 5,
+          text: "Tenim un hort rectangular de 12 metres d'ample i una àrea total de 144 m². Quant mesura de llarg?",
+          imageEmoji: "🚜",
+          options: [10, 11, 12, 14],
+          correctAnswer: 12,
+          explanation: "Si l'àrea és 144 i un costat és 12, busquem un nombre que multiplicat per 12 doni 144. És 12.",
+          unit: "m"
+        }
+      ];
+
+      // --- COMPONENTS ---
+
+      // 1. BUTTON COMPONENT
+      const Button = ({ 
+        children, 
+        variant = 'primary', 
+        size = 'md', 
+        className = '', 
+        ...props 
+      }) => {
+        const baseStyles = "font-bold rounded-xl transition-all transform active:scale-95 shadow-[0_4px_0_0_rgba(0,0,0,0.2)] active:shadow-none translate-y-0 active:translate-y-1";
+        
+        const variants = {
+          primary: "bg-emerald-500 hover:bg-emerald-400 text-white border-b-4 border-emerald-700",
+          secondary: "bg-amber-400 hover:bg-amber-300 text-amber-900 border-b-4 border-amber-600",
+          danger: "bg-rose-500 hover:bg-rose-400 text-white border-b-4 border-rose-700",
+          outline: "bg-white hover:bg-slate-50 text-slate-700 border-2 border-slate-300 border-b-4"
+        };
+
+        const sizes = {
+          sm: "px-3 py-1 text-sm",
+          md: "px-6 py-3 text-lg",
+          lg: "px-8 py-4 text-2xl"
+        };
+
+        return (
+          <button 
+            className={`${baseStyles} ${variants[variant]} ${sizes[size]} ${className}`}
+            {...props}
+          >
+            {children}
+          </button>
+        );
+      };
+
+      // 2. SPEED CHALLENGE COMPONENT
+      const SpeedChallenge = ({ onFinish, onExit }) => {
+        const [timeLeft, setTimeLeft] = useState(60);
+        const [factorA, setFactorA] = useState(0);
+        const [factorB, setFactorB] = useState(0);
+        const [input, setInput] = useState('');
+        const [score, setScore] = useState(0);
+        const [feedback, setFeedback] = useState('none'); // 'none' | 'correct' | 'incorrect'
+        const [streak, setStreak] = useState(0);
+
+        const inputRef = useRef(null);
+
+        const generateProblem = () => {
+          const difficultyRoll = Math.random();
+          let a, b;
+          
+          if (difficultyRoll > 0.7) {
+            a = Math.floor(Math.random() * 14) + 2; 
+            b = Math.floor(Math.random() * 8) + 2;
+          } else {
+            a = Math.floor(Math.random() * 8) + 2;
+            b = Math.floor(Math.random() * 8) + 2;
+          }
+          
+          setFactorA(a);
+          setFactorB(b);
+          setInput('');
+        };
+
+        useEffect(() => {
+          generateProblem();
+          const timer = setInterval(() => {
+            setTimeLeft((prev) => {
+              if (prev <= 1) {
+                clearInterval(timer);
+                return 0;
+              }
+              return prev - 1;
+            });
+          }, 1000);
+
+          setTimeout(() => inputRef.current?.focus(), 100);
+
+          return () => clearInterval(timer);
+        }, []);
+
+        useEffect(() => {
+          if (timeLeft === 0) {
+            onFinish(score);
+          }
+        }, [timeLeft, score, onFinish]);
+
+        const handleSubmit = (e) => {
+          e.preventDefault();
+          const val = parseInt(input);
+          const correct = factorA * factorB;
+
+          if (val === correct) {
+            setScore(s => s + 10 + (streak * 2));
+            setStreak(s => s + 1);
+            setFeedback('correct');
+            setTimeout(() => setFeedback('none'), 500);
+            generateProblem();
+          } else {
+            setStreak(0);
+            setFeedback('incorrect');
+            setInput('');
+            setTimeout(() => setFeedback('none'), 500);
+          }
+        };
+
+        return (
+          <div className="flex flex-col items-center justify-center w-full max-w-2xl mx-auto p-4">
+            <div className="w-full flex justify-between items-center mb-8 bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+              <div className="text-2xl font-bold text-emerald-600">Punts: {score}</div>
+              <div className="text-xl font-bold text-amber-500">🔥 Ratxa: {streak}</div>
+              <div className={`text-2xl font-bold ${timeLeft < 10 ? 'text-rose-500 animate-pulse' : 'text-slate-600'}`}>
+                ⏳ {timeLeft}s
+              </div>
+            </div>
+
+            <div className="bg-slate-800 p-8 rounded-3xl shadow-xl w-full text-center relative overflow-hidden">
+              {feedback === 'correct' && (
+                <div className="absolute inset-0 bg-emerald-500/20 flex items-center justify-center z-10">
+                  <span className="text-6xl animate-bounce">✨</span>
+                </div>
+              )}
+              {feedback === 'incorrect' && (
+                <div className="absolute inset-0 bg-rose-500/20 flex items-center justify-center z-10">
+                  <span className="text-6xl animate-shake">❌</span>
+                </div>
+              )}
+              
+              <div className="text-white text-lg mb-4 opacity-70 handwritten">Calcula ràpid!</div>
+              <div className="text-7xl font-bold text-white mb-8 tracking-wider">
+                {factorA} <span className="text-emerald-400">×</span> {factorB}
+              </div>
+
+              <form onSubmit={handleSubmit} className="flex gap-4 justify-center">
+                <input
+                  ref={inputRef}
+                  type="number"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  className="w-48 text-center text-5xl font-bold p-4 rounded-xl border-4 border-slate-600 focus:border-emerald-400 bg-slate-700 text-white outline-none"
+                  placeholder="?"
+                  autoFocus
+                />
+                <Button type="submit" variant="primary" size="lg">Envia</Button>
+              </form>
+            </div>
+
+            <Button variant="outline" onClick={onExit} className="mt-8">
+              Tornar al Menú
+            </Button>
+          </div>
+        );
+      };
+
+      // 3. MARKET PROBLEMS COMPONENT
+      const MarketProblems = ({ onFinish, onExit }) => {
+        const [currentIndex, setCurrentIndex] = useState(0);
+        const [score, setScore] = useState(0);
+        const [showExplanation, setShowExplanation] = useState(false);
+        const [selectedOption, setSelectedOption] = useState(null);
+        const [isCorrect, setIsCorrect] = useState(false);
+
+        const problem = MARKET_PROBLEMS[currentIndex];
+
+        const handleOptionClick = (option) => {
+          if (showExplanation) return;
+          
+          setSelectedOption(option);
+          const correct = option === problem.correctAnswer;
+          setIsCorrect(correct);
+          setShowExplanation(true);
+          
+          if (correct) {
+            setScore(s => s + 50);
+          }
+        };
+
+        const nextProblem = () => {
+          if (currentIndex < MARKET_PROBLEMS.length - 1) {
+            setCurrentIndex(c => c + 1);
+            setShowExplanation(false);
+            setSelectedOption(null);
+          } else {
+            onFinish(score);
+          }
+        };
+
+        return (
+          <div className="flex flex-col items-center w-full max-w-3xl mx-auto p-4">
+            <div className="w-full mb-4 flex justify-between items-end">
+              <h2 className="text-2xl font-bold text-slate-700 handwritten">El Mercat de la Vila</h2>
+              <span className="text-emerald-600 font-bold bg-emerald-100 px-3 py-1 rounded-full">
+                Problema {currentIndex + 1}/{MARKET_PROBLEMS.length}
+              </span>
+            </div>
+
+            <div className="bg-white p-8 rounded-3xl shadow-lg w-full border-b-8 border-emerald-100 relative">
+              <div className="absolute -top-6 -left-6 bg-amber-400 text-5xl p-4 rounded-full shadow-lg transform rotate-12">
+                {problem.imageEmoji}
+              </div>
+              
+              <div className="mt-8 mb-8 text-2xl font-medium text-slate-700 leading-relaxed">
+                {problem.text}
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                {problem.options.map((opt, idx) => {
+                  let btnVariant = 'outline';
+                  if (showExplanation) {
+                    if (opt === problem.correctAnswer) btnVariant = 'primary';
+                    else if (opt === selectedOption) btnVariant = 'danger';
+                  }
+
+                  return (
+                    <Button
+                      key={idx}
+                      variant={btnVariant}
+                      onClick={() => handleOptionClick(opt)}
+                      disabled={showExplanation}
+                      className="w-full text-xl"
+                    >
+                      {opt} {problem.unit}
+                    </Button>
+                  );
+                })}
+              </div>
+
+              {showExplanation && (
+                <div className={`mt-6 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50' : 'bg-rose-50'} border-l-4 ${isCorrect ? 'border-emerald-500' : 'border-rose-500'} animate-fade-in`}>
+                  <h3 className={`font-bold ${isCorrect ? 'text-emerald-700' : 'text-rose-700'} mb-2`}>
+                    {isCorrect ? 'Molt bé! 🎉' : 'Vaja... Repassem-ho 🤔'}
+                  </h3>
+                  <p className="text-slate-700">{problem.explanation}</p>
+                  <div className="mt-4 flex justify-end">
+                    <Button onClick={nextProblem} size="sm" variant="secondary">
+                      {currentIndex === MARKET_PROBLEMS.length - 1 ? 'Acabar' : 'Següent'}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+            
+            <Button variant="outline" onClick={onExit} className="mt-8 text-sm">
+              Sortir
+            </Button>
+          </div>
+        );
+      };
+
+      // 4. MYSTERY GRID COMPONENT (UPDATED WITH FIX)
+      const MysteryGrid = ({ onFinish, onExit }) => {
+        const [cells, setCells] = useState([]);
+        const [selectedCell, setSelectedCell] = useState(null);
+        const [feedbackMsg, setFeedbackMsg] = useState('');
+        const [level, setLevel] = useState(1);
+        const [score, setScore] = useState(0);
+        const [availableOptions, setAvailableOptions] = useState([]);
+
+        const generateLevel = (lvl) => {
+          // Generate factors
+          const f1 = Math.floor(Math.random() * 8) + 2;
+          const f2 = Math.floor(Math.random() * 8) + 2;
+          const f3 = Math.floor(Math.random() * 8) + 2;
+          const f4 = Math.floor(Math.random() * 8) + 2;
+
+          // Grid:
+          // X  | f1 | f2
+          // f3 | p1 | p2
+          // f4 | p3 | p4
+          
+          const p1 = f1 * f3;
+          const p2 = f2 * f3;
+          const p3 = f1 * f4;
+          const p4 = f2 * f4;
+
+          const data = [
+            { id: 0, val: 'X', type: 'label', locked: true }, 
+            { id: 1, val: f1, type: 'factor', locked: Math.random() > 0.5 },
+            { id: 2, val: f2, type: 'factor', locked: Math.random() > 0.5 },
+            { id: 3, val: f3, type: 'factor', locked: Math.random() > 0.5 },
+            { id: 4, val: p1, type: 'product', locked: true }, 
+            { id: 5, val: p2, type: 'product', locked: Math.random() > 0.4 },
+            { id: 6, val: f4, type: 'factor', locked: Math.random() > 0.5 },
+            { id: 7, val: p3, type: 'product', locked: Math.random() > 0.4 },
+            { id: 8, val: p4, type: 'product', locked: true },
+          ];
+
+          // Ensure at least one is hidden
+          if (data.every(d => d.locked)) {
+            data[1].locked = false;
+          }
+
+          // FIX: Generate options ensuring the correct answers are included
+          const hiddenCells = data.filter(d => !d.locked);
+          const correctValues = hiddenCells.map(c => c.val);
+          
+          // Create a set of options (using Set to avoid duplicates)
+          const optionsSet = new Set(correctValues);
+
+          // Add distractors (near numbers)
+          correctValues.forEach(val => {
+            optionsSet.add(val + 1);
+            optionsSet.add(Math.max(1, val - 1));
+            optionsSet.add(val + 10);
+          });
+
+          // Fill with some random numbers until we have enough options
+          while(optionsSet.size < 12) {
+             const random = Math.floor(Math.random() * 80) + 2;
+             optionsSet.add(random);
+          }
+
+          const sortedOptions = Array.from(optionsSet).sort((a, b) => a - b);
+          
+          setCells(data);
+          setAvailableOptions(sortedOptions);
+          setFeedbackMsg('');
+          setSelectedCell(null);
+        };
+
+        useEffect(() => {
+          generateLevel(level);
+        }, [level]);
+
+        const handleNumClick = (num) => {
+          if (selectedCell === null) return;
+
+          const newCells = [...cells];
+          const target = newCells[selectedCell];
+          
+          if (target.val === num) {
+            target.locked = true; // Reveal/Lock it
+            setScore(s => s + 20);
+            setFeedbackMsg('Correcte!');
+            setSelectedCell(null);
+            
+            // Check win
+            if (newCells.every(c => c.locked)) {
+              setTimeout(() => {
+                  if (level < 5) {
+                      setLevel(l => l + 1);
+                  } else {
+                      onFinish(score + 100);
+                  }
+              }, 1000);
+            }
+          } else {
+            setScore(s => Math.max(0, s - 5));
+            setFeedbackMsg('Prova una altra vegada...');
+          }
+          setCells(newCells);
+        };
+
+        return (
+          <div className="flex flex-col items-center w-full max-w-2xl mx-auto p-4">
+            <h2 className="text-2xl font-bold mb-6 text-slate-700 handwritten">Repte de la Graella (Nivell {level}/5)</h2>
+            
+            <div className="grid grid-cols-3 gap-2 bg-slate-200 p-4 rounded-xl mb-6 shadow-inner">
+              {cells.map((cell, idx) => {
+                  const isHeader = idx < 3 || idx % 3 === 0;
+                  const bgColor = isHeader ? 'bg-amber-200' : 'bg-white';
+                  
+                  return (
+                    <div 
+                      key={idx}
+                      onClick={() => !cell.locked && setSelectedCell(idx)}
+                      className={`
+                        w-20 h-20 flex items-center justify-center text-2xl font-bold rounded-lg cursor-pointer transition-all
+                        ${cell.locked ? `${bgColor} text-slate-800` : 'bg-slate-700 text-white animate-pulse'}
+                        ${selectedCell === idx ? 'ring-4 ring-emerald-400 transform scale-105' : ''}
+                      `}
+                    >
+                      {cell.locked ? cell.val : '?'}
+                    </div>
+                  );
+              })}
+            </div>
+
+            <div className={`h-8 text-lg font-bold mb-4 ${feedbackMsg === 'Correcte!' ? 'text-emerald-600' : 'text-rose-500'}`}>{feedbackMsg}</div>
+
+            <div className="bg-white p-4 rounded-xl shadow-md">
+              <p className="text-center mb-2 text-sm text-slate-500">Selecciona una casella '?' i tria el número:</p>
+              <div className="flex flex-wrap gap-2 justify-center max-w-md">
+                {availableOptions.map((num) => (
+                   <button
+                     key={num}
+                     onClick={() => handleNumClick(num)}
+                     className="w-12 h-12 rounded-full bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold shadow-sm transition-colors"
+                   >
+                     {num}
+                   </button>
+                ))}
+              </div>
+            </div>
+
+            <Button variant="outline" onClick={onExit} className="mt-8">
+              Abandonar
+            </Button>
+          </div>
+        );
+      };
+
+      // 5. MAIN APP COMPONENT
+      const App = () => {
+        const [gameState, setGameState] = useState(GameState.MENU);
+        const [lastScore, setLastScore] = useState(0);
+
+        const handleGameFinish = (score) => {
+          setLastScore(score);
+          setGameState(GameState.RESULTS);
+        };
+
+        const renderContent = () => {
+          switch (gameState) {
+            case GameState.MENU:
+              return (
+                <div className="flex flex-col items-center gap-6 animate-fade-in-up">
+                  <div className="text-center mb-8">
+                    <h1 className="text-5xl md:text-6xl font-black text-emerald-600 drop-shadow-sm mb-2 handwritten tracking-wide">
+                      El Mercat Matemàtic
+                    </h1>
+                    <p className="text-slate-500 text-xl font-light">
+                      Aprèn, calcula i resol problemes rurals!
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full max-w-4xl px-4">
+                    <div className="bg-white p-6 rounded-3xl shadow-lg border-b-8 border-emerald-500 flex flex-col items-center hover:transform hover:-translate-y-2 transition-all duration-300 cursor-pointer" onClick={() => setGameState(GameState.SPEED_CHALLENGE)}>
+                      <div className="text-6xl mb-4">⚡</div>
+                      <h3 className="text-2xl font-bold text-slate-700 mb-2">Càlcul Ràpid</h3>
+                      <p className="text-slate-500 text-center mb-6 flex-grow">
+                        Demostra la teva velocitat amb les taules de multiplicar.
+                      </p>
+                      <Button className="w-full">Jugar</Button>
+                    </div>
+
+                    <div className="bg-white p-6 rounded-3xl shadow-lg border-b-8 border-amber-500 flex flex-col items-center hover:transform hover:-translate-y-2 transition-all duration-300 cursor-pointer" onClick={() => setGameState(GameState.MARKET_PROBLEMS)}>
+                      <div className="text-6xl mb-4">🛒</div>
+                      <h3 className="text-2xl font-bold text-slate-700 mb-2">Problemes</h3>
+                      <p className="text-slate-500 text-center mb-6 flex-grow">
+                        Resol situacions reals del mercat: preus, quilos i més.
+                      </p>
+                      <Button variant="secondary" className="w-full">Començar</Button>
+                    </div>
+
+                    <div className="bg-white p-6 rounded-3xl shadow-lg border-b-8 border-sky-500 flex flex-col items-center hover:transform hover:-translate-y-2 transition-all duration-300 cursor-pointer" onClick={() => setGameState(GameState.MYSTERY_GRID)}>
+                      <div className="text-6xl mb-4">🧩</div>
+                      <h3 className="text-2xl font-bold text-slate-700 mb-2">Enigmes</h3>
+                      <p className="text-slate-500 text-center mb-6 flex-grow">
+                        Descobreix els números amagats a la graella lògica.
+                      </p>
+                      <Button variant="outline" className="w-full !bg-sky-50 hover:!bg-sky-100 !border-sky-300 !text-sky-700">Investigar</Button>
+                    </div>
+                  </div>
+                  
+                  <div className="mt-12 p-4 bg-emerald-100 rounded-xl text-emerald-800 text-center max-w-md">
+                    <p className="font-bold">Docent:</p>
+                    <p className="text-sm">Activitat dissenyada per a Cicle Superior (10-12 anys) fomentant l'agilitat mental i la comprensió lectora.</p>
+                  </div>
+                </div>
+              );
+
+            case GameState.SPEED_CHALLENGE:
+              return <SpeedChallenge onFinish={handleGameFinish} onExit={() => setGameState(GameState.MENU)} />;
+
+            case GameState.MARKET_PROBLEMS:
+              return <MarketProblems onFinish={handleGameFinish} onExit={() => setGameState(GameState.MENU)} />;
+              
+            case GameState.MYSTERY_GRID:
+              return <MysteryGrid onFinish={handleGameFinish} onExit={() => setGameState(GameState.MENU)} />;
+
+            case GameState.RESULTS:
+              return (
+                <div className="flex flex-col items-center bg-white p-10 rounded-3xl shadow-2xl max-w-md w-full mx-4 text-center animate-pop-in">
+                  <div className="text-6xl mb-4">🏆</div>
+                  <h2 className="text-4xl font-bold text-slate-800 mb-2">Gran Treball!</h2>
+                  <p className="text-slate-500 mb-8">Has completat l'activitat.</p>
+                  
+                  <div className="bg-emerald-50 w-full py-6 rounded-xl mb-8 border-2 border-emerald-100">
+                    <span className="text-slate-500 text-sm uppercase font-bold tracking-wider">Puntuació Final</span>
+                    <div className="text-5xl font-black text-emerald-600">{lastScore}</div>
+                  </div>
+
+                  <Button onClick={() => setGameState(GameState.MENU)} size="lg" className="w-full">
+                    Tornar al Menú
+                  </Button>
+                </div>
+              );
+          }
+        };
+
+        return (
+          <div className="min-h-screen bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] bg-emerald-50 flex flex-col">
+            <nav className="w-full bg-white shadow-sm p-4 sticky top-0 z-50">
+              <div className="max-w-6xl mx-auto flex justify-between items-center">
+                <span 
+                  onClick={() => setGameState(GameState.MENU)}
+                  className="font-bold text-xl text-emerald-700 cursor-pointer flex items-center gap-2 handwritten"
+                >
+                  <span>🍏</span> El Mercat Matemàtic
+                </span>
+                {gameState !== GameState.MENU && gameState !== GameState.RESULTS && (
+                   <button 
+                     onClick={() => setGameState(GameState.MENU)}
+                     className="text-sm font-semibold text-slate-400 hover:text-rose-500 transition-colors"
+                   >
+                     Sortir
+                   </button>
+                )}
+              </div>
+            </nav>
+
+            <main className="flex-grow flex items-center justify-center p-4">
+              {renderContent()}
+            </main>
+          </div>
+        );
+      };
+
+      const root = ReactDOM.createRoot(document.getElementById('root'));
+      root.render(<App />);
+    </script>
   </body>
 </html>
